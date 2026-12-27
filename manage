@@ -1,0 +1,43 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+root=/usr/local/lib/w510-hi1103
+cmd=/usr/local/sbin/w510-wifi
+[[ $EUID == 0 ]] || { echo '请用 sudo 运行。'; exit 1; }
+cd "$root"
+[[ -f .w510-private-023 && ! -L $root ]] || exit 1
+exec 9> .lock
+flock -n 9 || { echo '另一个管理任务正在运行。'; exit 1; }
+action=${1:-status}
+case "$action" in
+  status|logs) exec /usr/bin/python3 -I test.py "$action" ;;
+  uninstall)
+    [[ ! -L $cmd && $cmd -ef "$root/manage" ]] || exit 1
+    cd /
+    /usr/bin/python3 -I -c 'import shutil; shutil.rmtree("/usr/local/lib/w510-hi1103")'
+    unlink "$cmd"
+    echo '已删除私有安装目录。工作区备份不变。已加载的模块在重启时退出。'
+    exit 0 ;;
+  verify|start|build|check) ;;
+  *) echo '用法 w510-wifi status|verify|build|check|start|logs|uninstall'; exit 2 ;;
+esac
+sha256sum --quiet -c SHA256SUMS
+if [[ $action == start && -d /sys/module/hi110x ]]; then
+    echo '驱动已加载，保持当前网络，不重复上电。'
+    exec /usr/bin/python3 -I test.py status
+fi
+if [[ $action == build || ( $action == start && $(uname -r) != 6.18.48-arm64-desktop-rolling ) ]]; then
+  bash build.sh
+  if [[ $action == build ]]; then exit 0; fi
+fi
+if [[ $action != start ]]; then exec /usr/bin/python3 -I test.py "$action"; fi
+for step in load plat wifi; do
+  printf '%s %s START\n' "$(date -Is)" "$step" >> steps.log
+  sync -d steps.log
+  if ! /usr/bin/python3 -I test.py "$step"; then
+    echo "$step 失败，停止。请查看 sudo /usr/local/sbin/w510-wifi logs，禁止强制卸载。"
+    exit 1
+  fi
+  printf '%s %s OK\n' "$(date -Is)" "$step" >> steps.log
+done
