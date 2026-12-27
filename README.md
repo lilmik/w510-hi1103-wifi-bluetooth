@@ -7,8 +7,8 @@
 请先接入有线网络，保存工作，确认当前没有运行旧版无线驱动。需要 Git、Python 3.9+、Bash、DKMS、make、GCC、kmod、coreutils、util-linux、iproute2、iw、NetworkManager、BlueZ、CA 证书和当前内核对应的开发包。Debian 系一般用 linux-headers，Fedora 系用 kernel-devel。安装器不会自行改动发行版软件源或安装系统依赖。
 
 ```bash
-git clone https://github.com/lilmik/w510-hi1103-wifi.git
-cd w510-hi1103-wifi
+git clone https://github.com/lilmik/w510-hi1103-wifi-bluetooth.git
+cd w510-hi1103-wifi-bluetooth
 sudo bash install.sh
 ```
 
@@ -16,7 +16,7 @@ sudo bash install.sh
 
 - 只检查环境可用 `bash install.sh --check`。不提权、不下载、不打开总线。通过预检不能保证 EEPROM 可读。
 - 只安装、不开机启动可用 `sudo bash install.sh --no-autostart`。没有 systemd 时默认手动启动。
-- 安装后查看 `sudo /usr/local/sbin/w510-combo status`。故障恢复见下文。旧版 [Wi-Fi 单独驱动](https://github.com/lilmik/w510-hi1103-wifi/releases/tag/v0.2.3) 不可与本版同时加载。
+- 安装后查看 `sudo /usr/local/sbin/w510-combo status`。故障恢复见下文。旧版 [Wi-Fi 单独驱动](https://github.com/lilmik/w510-hi1103-wifi-bluetooth/releases/tag/v0.2.3) 不可与本版同时加载。
 
 ## 本机数据如何使用
 
@@ -28,7 +28,7 @@ sudo bash install.sh
 
 以下两个参数相互独立，可只指定其中一个。
 
-- `--firmware /path/to/firmware` 跳过下载。可指定[已适配固件](https://github.com/lilmik/w510-hi1103-wifi/releases/download/v0.3.0/w510-hi1103-firmware-2.6.6.tar.gz)解压目录或 UOS 1042 L410 的 vendor 上级目录。默认下载包有固定 SHA-256，并逐文件校验。原厂固件标为 non-free，驱动源码许可不覆盖固件。
+- `--firmware /path/to/firmware` 跳过下载。可指定[已适配固件](https://github.com/lilmik/w510-hi1103-wifi-bluetooth/releases/download/v0.3.0/w510-hi1103-firmware-2.6.6.tar.gz)解压目录或 UOS 1042 L410 的 vendor 上级目录。默认下载包有固定 SHA-256，并逐文件校验。原厂固件标为 non-free，驱动源码许可不覆盖固件。
 - `--board /path/to/private` 使用本机已有的两个私有文件，完全跳过 I²C。已有原始 EEPROM 备份可以先运行 `python3 -I board.py /path/to/eeprom.bin /path/to/new-private-dir`。不支持的控制器配置、要求签名且缺少系统 I²C 模块等情况可走此路径。请勿关闭安全启动。
 
 ```bash

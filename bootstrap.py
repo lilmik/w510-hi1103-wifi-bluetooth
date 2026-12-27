@@ -26,7 +26,7 @@ CHAR = Path('/sys/class/i2c-dev')
 SECURITY = (('/sys/kernel/security/lockdown', '[none]'),
             ('/sys/module/module/parameters/sig_enforce', 'N'))
 NAME = 'w510-hi1103-firmware-2.6.6'
-URL = 'https://github.com/lilmik/w510-hi1103-wifi/releases/download/v0.3.0/' + NAME + '.tar.gz'
+URL = 'https://github.com/lilmik/w510-hi1103-wifi-bluetooth/releases/download/v0.3.0/' + NAME + '.tar.gz'
 DIGEST = 'fa8c60d71e5f415b2efc583ef24b6ba5681a8e55ee54450f495777420532a4ce'
 
 
