@@ -2,9 +2,55 @@
 
 适用于 ARM64 HUAWEIPGU-WBY0、HISI1103、PCIe 19e5:1103 rev 02、SPI0.COM2 SC16IS750 和 ACPI I2C1。内核模块为 `hi1103_wifi_bt`，管理命令和 systemd 服务为 `w510-hi1103-wifi-bluetooth`。
 
-**v0.4.0 正式版已通过华为擎云 W510 实机验证。** 在 Deepin 25 ARM64（内核 `6.18.48-arm64-desktop-rolling`）上，重启后驱动自动加载，5 GHz Wi-Fi 联网和蓝牙使用正常。
+**推荐使用 [ARM64 DEB 安装包](https://github.com/lilmik/w510-hi1103-wifi-bluetooth/releases/download/v0.4.0/w510-hi1103-wifi-bluetooth-dkms_0.4.0-1_arm64.deb)** · [下载 SHA-256 校验文件](https://github.com/lilmik/w510-hi1103-wifi-bluetooth/releases/download/v0.4.0/w510-hi1103-wifi-bluetooth-dkms_0.4.0-1_arm64.deb.sha256)
 
-## 安装
+驱动版本为 **v0.4.0**，Debian 软件包版本为 `0.4.0-1`。包内含驱动源码和 8 个 Hi1103 固件文件。APT 处理依赖，私有 DKMS 在本机编译，安装后默认启用开机自动启动。无需手动编译、另行下载固件或预先提取 EEPROM 数据。
+
+| 系统 | 验证结果 |
+| --- | --- |
+| Deepin 25 ARM64 · `6.18.48-arm64-desktop-rolling` | **W510 实机验证通过**。重启后 DEB 版自动加载，5 GHz Wi-Fi 自动连接并通过联网测试，BlueZ 识别并启用蓝牙控制器 `hci0`。 |
+| Ubuntu 26.04.1 LTS ARM64 · `7.0.0-30-generic` | **隔离编译和安装测试通过**。使用 Ubuntu 用户空间和对应内核头文件，验证了模块符号版本及自启动配置。尚未启动该内核进行实机无线测试。 |
+| 其他发行版、内核版本或硬件批次 | 请自行验证兼容性，保留可启动的旧内核和备用网络。 |
+
+## 首选安装方式（DEB）
+
+仅适用于带 Hi1103 的华为擎云 W510。**已安装手动版或旧版 `w510-combo` 的用户请先按[迁移说明](https://github.com/lilmik/w510-hi1103-wifi-bluetooth/blob/main/README.md#迁移旧版)处理，不要强制卸载运行中的模块。**
+
+下载上方两个文件，在下载目录执行以下命令。首次安装依赖可能需要有线网络或可用的软件源。
+
+```bash
+sha256sum -c w510-hi1103-wifi-bluetooth-dkms_0.4.0-1_arm64.deb.sha256 &&
+sudo apt install ./w510-hi1103-wifi-bluetooth-dkms_0.4.0-1_arm64.deb "linux-headers-$(uname -r)"
+```
+
+安装成功后保存工作并重启。安装过程不会立即加载模块或自动重启。若找不到当前内核的头文件，请先确认发行版软件源能提供与运行内核匹配的开发包。
+
+## 迁移旧版
+
+1. 准备备用网络，保留原安装目录和本机私有备份。在原安装目录执行 `sudo bash autostart.sh disable`，然后重启。
+2. 确认旧模块未加载后，按原安装方式执行**对应的一条**卸载命令。
+   - v0.4.0 手动版使用 `sudo /usr/local/sbin/w510-hi1103-wifi-bluetooth uninstall`。
+   - 旧版 w510-combo 使用 `sudo /usr/local/sbin/w510-combo uninstall`。
+3. 按上方 DEB 步骤安装并重启。已经通过 APT 安装本版的用户无需再次迁移。
+
+## DEB 验证、升级与卸载
+
+```bash
+systemctl is-enabled w510-hi1103-wifi-bluetooth.service
+systemctl status w510-hi1103-wifi-bluetooth.service
+sudo /usr/sbin/w510-hi1103-wifi-bluetooth status
+sudo journalctl -b -u w510-hi1103-wifi-bluetooth.service
+```
+
+正常启动后服务显示 `active (exited)`，退出码为 0。可通过 `iw dev` 和 `bluetoothctl show` 检查两个无线接口。
+
+- DEB 使用 `/var/lib/w510-hi1103-wifi-bluetooth/cache` 下的私有 DKMS 缓存，全局 `dkms status` 不列出此驱动。升级内核时请一并安装对应头文件。首次启动缺少模块时会尝试重新编译。也可提前运行 `sudo /usr/sbin/w510-hi1103-wifi-bluetooth build 内核完整版本号`。强制签名环境需要本机信任 DKMS 签名密钥。
+- 若启动异常，可在引导菜单的内核命令行临时追加 `hi1103_wifi_bt.disable=1` 跳过一次。初始化中断后，保护文件 `/var/lib/w510-hi1103-wifi-bluetooth/.autostart-pending` 会阻止自动重试。请先查看日志，排除故障后再移除此文件并重启。
+- 卸载 DEB 请执行 `sudo apt purge w510-hi1103-wifi-bluetooth-dkms`，然后重启。不要强制卸载模块。
+
+## 备选安装方式（源码）
+
+以下步骤仅供手动安装使用，不能与 DEB 混装。驱动源码的许可证不覆盖包内的原厂固件。
 
 请准备有线网络、Python 3.9+、Bash、DKMS、make、GCC、kmod、coreutils、util-linux、iproute2、iw、NetworkManager、BlueZ、CA 证书和当前内核开发包。系统应启用 ACPI、PCI、I²C、SPI、REGMAP_SPI、SERIAL_CORE、SERIAL_DEV_BUS、CFG80211、BT、NVMEM 和模块支持。安装器不会更改软件源或自行安装系统依赖。
 
@@ -22,7 +68,7 @@ sudo bash install.sh
 - 每次加载时从 I2C1 的 0x54 顺序读取，验证周期、唯一记录、校准字段及两个地址。只在内存中缓存，不扫描总线，不写 EEPROM。未找到可用数据时停止。若需要旧快照模式，安装时指定 `--board /path/to/private`，目录内必须有本机的 calibration.bin 和 bt.pair，权限 0600。不要上传或跨机器复制。
 - 缺少系统控制器驱动时，按目标内核配置构建 W510 专用 DesignWare 辅助模块。默认使用 /usr/local/lib/w510-hi1103-wifi-bluetooth/cache 下的私有 DKMS 树，不显示在全局 dkms status 中。安装新内核及头文件后，首次启动会按需重编译。可提前执行 `sudo /usr/local/sbin/w510-hi1103-wifi-bluetooth build 内核完整版本号`。请保留可用的旧内核。要求模块签名的系统需要受信任的 DKMS 签名证书。
 
-## 验证与恢复
+### 手动版验证与恢复
 
 ```bash
 systemctl is-enabled w510-hi1103-wifi-bluetooth.service
