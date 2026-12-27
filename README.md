@@ -1,34 +1,44 @@
-# 华为擎云 W510 Hi1103 Wi-Fi 与蓝牙 DKMS 驱动 v0.3.0
+# 华为擎云 W510 Hi1103 Wi-Fi 与蓝牙
 
-目标是 HUAWEIPGU-WBY0 ARM64、ACPI HISI1103、PCIe 19e5:1103 rev 02 和 SPI0.COM2 SC16IS750。只支持匹配的主板和拓扑。v0.3.0 正式版已在 Deepin 25 的 6.18.48-arm64-desktop-rolling 上完成重启后手动启动、5 GHz Wi-Fi 连接和蓝牙扫描测试。自动启动服务已通过配置核验，仍待下次开机实测。蓝牙配对、音频、休眠恢复及长期稳定性尚未验证。
+安装器 v0.3.1，内核驱动仍为 v0.3.0。适用于 ARM64 HUAWEIPGU-WBY0，要求 ACPI HISI1103、PCIe 19e5:1103 rev 02、SPI0.COM2 SC16IS750 和匹配的主板拓扑。已安装 v0.3.0 的用户无需重装。
 
-请使用主分支或 [v0.3.0 发布页](https://github.com/lilmik/w510-hi1103-wifi/releases/tag/v0.3.0) 的 **w510-combo-dkms-0.3.0-autostart.tar.gz**。原始标签源码与旧版附件保留手动启动方式。已有 v0.3.0 用户只需运行新版包中的 `sudo bash autostart.sh enable`。
+## 新机器安装
 
-| 功能 | 实现与测试范围 |
-| --- | --- |
-| Wi-Fi | PCIe 和 cfg80211，使用 NetworkManager 管理。旧版已在 Deepin 6.18.48 上通过实际 5 GHz 联网测试。 |
-| 蓝牙 | 通过 SPI 上的 SC16IS750 接入 BUART，4 Mbaud 与硬件流控，注册 Linux HCI 供 BlueZ 使用。早期联合实验版已发现周边设备。 |
-| 内核升级 | 系统 DKMS 自动重编译或只读系统私有 DKMS 按需构建。两者均可使用 systemd 自动启动。 |
-
-仅需要旧 Wi-Fi 版时可下载 [v0.2.3](https://github.com/lilmik/w510-hi1103-wifi/releases/tag/v0.2.3)。两版不能在同一次开机中切换。旧版用户请先保留原始固件与本机数据。
-
-## 快速安装
-
-需要 Python 3.9+、Bash、DKMS、make、GCC、kmod、coreutils、util-linux、iproute2、iw、NetworkManager、BlueZ，以及每个目标内核的开发包。Debian 系通常使用 linux-headers，Fedora 系通常使用 kernel-devel。内核必须启用 ARM64、ACPI、PCI、SPI、REGMAP_SPI、SERIAL_CORE、SERIAL_DEV_BUS、BT、CFG80211 和模块支持，并提供 Module.symvers。自动启动需要 systemd、NetworkManager 和 bluetooth 服务。没有 systemd 时使用手动启动。
-
-准备两份本机输入。压缩包不含固件、设备地址、校准或预编译模块。
-
-1. 有权使用的 UOS 1042 L410 PCIe 固件根目录，下面应包含 firmware.sha256 中的 vendor 路径。也可以使用已验证联合实验包的 firmware 目录。程序核对八个文件及转换后摘要。
-2. 当前主板的 calibration.bin 和 bt.pair，均为权限 0600 的文件，放在同一个私有目录。已有本机原始 EEPROM 备份时，可用 `python3 -I board.py /path/to/eeprom.bin /path/to/new-private-dir` 离线提取。该工具仅支持已知布局，不能证明文件来自本机。不可复制其他机器的射频参数或地址。安装程序不会读取 I²C 总线。
-
-解压后在包目录运行以下命令，按实际路径替换参数。
+请先接入有线网络，保存工作，确认当前没有运行旧版无线驱动。需要 Git、Python 3.9+、Bash、DKMS、make、GCC、kmod、coreutils、util-linux、iproute2、iw、NetworkManager、BlueZ、CA 证书和当前内核对应的开发包。Debian 系一般用 linux-headers，Fedora 系用 kernel-devel。安装器不会自行改动发行版软件源或安装系统依赖。
 
 ```bash
-bash install.sh --check --firmware /path/to/L410 --board /path/to/private
-sudo bash install.sh --firmware /path/to/L410 --board /path/to/private
+git clone https://github.com/lilmik/w510-hi1103-wifi.git
+cd w510-hi1103-wifi
+sudo bash install.sh
 ```
 
-第一条只读。第二条会写入系统并编译，在 systemd 系统默认启用下次开机启动，不立即加载或重启。追加 `--no-autostart` 可仅安装驱动。已有同名安装时拒绝覆盖。管理文件位于 /usr/local/lib/w510-combo，私有输入只由 root 读取。安装前请验证来源和压缩包摘要。
+安装器会核对机型与内核，下载并校验八个固件文件，从本机 EEPROM 只读提取校准数据和两个设备地址，然后用 DKMS 编译。成功后手动重启。systemd 下默认启用下次开机启动，需要 NetworkManager 和 bluetooth 服务。安装过程不会主动加载无线驱动或重启。已安装时拒绝覆盖。
+
+- 只检查环境可用 `bash install.sh --check`。不提权、不下载、不打开总线。通过预检不能保证 EEPROM 可读。
+- 只安装、不开机启动可用 `sudo bash install.sh --no-autostart`。没有 systemd 时默认手动启动。
+- 安装后查看 `sudo /usr/local/sbin/w510-combo status`。故障恢复见下文。旧版 [Wi-Fi 单独驱动](https://github.com/lilmik/w510-hi1103-wifi/releases/tag/v0.2.3) 不可与本版同时加载。
+
+## 本机数据如何使用
+
+编译不依赖地址和射频数据。首次安装优先复用系统 I²C 驱动；缺少时按当前内核头文件临时编译辅助模块。仅匹配 HISI02A2:01 对应的 I2C1，动态识别适配器编号，只对 0x54 做顺序读取，不扫描、不写 EEPROM、不强占已绑定的客户端。读取会推进设备内部指针。检查 32 KiB 周期、唯一布局、十项射频记录及地址格式。验证失败时停止，不猜测数据。临时编译的模块只在本次采集使用，退出时逆序卸载。系统提供的模块由系统管理。
+
+完整读数仅在内存中处理。安装器将 1536 字节射频记录和 Wi-Fi 地址保存为 `calibration.bin`，将 Wi-Fi 和蓝牙地址保存为 `bt.pair`，位于 `/usr/local/lib/w510-combo/private`，权限 0600。每次启动从私有副本准备运行文件。内核模块加载时读取校准和 Wi-Fi 地址，开启蓝牙 HCI 前从地址对中核对 Wi-Fi 地址并读取蓝牙地址。正常开机和内核升级不需要再次读取 EEPROM。不要上传或跨机器复制这两个文件。
+
+## 离线安装和备份
+
+以下两个参数相互独立，可只指定其中一个。
+
+- `--firmware /path/to/firmware` 跳过下载。可指定[已适配固件](https://github.com/lilmik/w510-hi1103-wifi/releases/download/v0.3.0/w510-hi1103-firmware-2.6.6.tar.gz)解压目录或 UOS 1042 L410 的 vendor 上级目录。默认下载包有固定 SHA-256，并逐文件校验。原厂固件标为 non-free，驱动源码许可不覆盖固件。
+- `--board /path/to/private` 使用本机已有的两个私有文件，完全跳过 I²C。已有原始 EEPROM 备份可以先运行 `python3 -I board.py /path/to/eeprom.bin /path/to/new-private-dir`。不支持的控制器配置、要求签名且缺少系统 I²C 模块等情况可走此路径。请勿关闭安全启动。
+
+```bash
+bash install.sh --check --firmware /path/to/firmware --board /path/to/private
+sudo bash install.sh --firmware /path/to/firmware --board /path/to/private
+```
+
+## 验证范围
+
+Deepin 25 ARM64 6.18.48 的原分步流程已实测 EEPROM 读取、5 GHz 联网和蓝牙扫描。新版自动采集流程已做离线测试，尚未在另一台 W510 验证。不同主板批次、开机自动初始化、蓝牙配对、音频和休眠恢复仍需实测。系统内核需启用 ARM64、ACPI、PCI、SPI、REGMAP_SPI、SERIAL_CORE、SERIAL_DEV_BUS、BT、CFG80211、模块支持，并提供 Module.symvers。自动采集还需要内核 I²C 支持。
 
 ## 内核升级
 
@@ -79,3 +89,5 @@ W510 上电前 GPOA19 高电平改为限频调试输出，唤醒边沿及极性�
 ## 源码
 
 基于 misaka-imouto/linux-l410 605608dcd74e7322e6609b9cb3bfedc17cdf089b 的 drivers/staging/hi110x 与 W510 0.2.3。串口适配参考 Linux v6.18.48 drivers/tty/serdev/serdev-ttyport.c 和 drivers/tty/serial/sc16is7xx.h。独立串口核心改编自 Linux stable v6.6.159 drivers/tty/serial/sc16is7xx.c。保留各文件的许可证和作者声明，见 LICENSE。
+
+首次安装辅助模块源自 Linux stable 的 [v6.18.48](https://github.com/gregkh/linux/tree/v6.18.48/drivers/i2c) 和 [v6.6.159](https://github.com/gregkh/linux/tree/v6.6.159/drivers/i2c)，外部构建使用独立 Makefile，平台探测仅允许 HISI02A2:01。6.6 路径使用系统提供的 DesignWare 核心。测试可运行 `python3 -I tests/first_install.py`。

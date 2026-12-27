@@ -16,3 +16,14 @@ PASS final 7.4 changes also recompiled cfg80211 and ioctl objects on the other s
 PASS Deepin 6.18.48 ARM64 reboot and manual start, wlan0 connected at 5785 MHz, BlueZ hci0 discovery and 4000000 baud
 PASS systemd unit verification, enabled link and installed unit comparison without restarting the live driver
 PENDING automatic initialization on the next boot
+
+Installer v0.3.1 (DKMS module unchanged at v0.3.0)
+PASS temporary I2C helpers built against Deepin ARM64 6.6.159, 6.18.36, 6.18.48, 7.2.6, 7.3.0
+PASS GitHub firmware download, pinned SHA-256 and all eight prepared files
+PASS isolated private DKMS build on 6.18.48 using reconstructed EEPROM input and comparison with known board files
+PENDING live end-to-end automatic first installation on another W510
+PASS EEPROM rotation, period, short read, ambiguous records, addresses, corrupt download
+PASS dynamic adapter and occupied address guard
+PASS reverse cleanup after partial temporary module load
+PASS check-only, automatic install inputs, active module refusal, backup bypass
+PASS single unforced slave selection, read-only FD, 65 reads and close

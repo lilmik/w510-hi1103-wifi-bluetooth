@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """W510 combo: explicit activation only. No live unload or power-cycle."""
-import argparse, hashlib, os, platform, re, shutil, stat, subprocess, sys, tempfile, time
+import argparse, fcntl, runpy, hashlib, os, platform, re, shutil, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 
 os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin',LC_ALL='C')
@@ -134,21 +134,41 @@ def build(k,m,root,register=False):
     ko=verify_ko(module_path(k,m,root),k)
     print('已核验',k,m,ko.name,flush=True)
     return ko
+def inputs(args, tree):
+    helper = runpy.run_path(str(BASE / 'bootstrap.py'))
+    if args.board is not None:
+        local = check_board(file(args.board/'calibration.bin', True), file(args.board/'bt.pair', True))
+    elif not args.check:
+        helper['guard']()
+    if args.firmware is not None:
+        fw = firmware(args.firmware)
+    elif not args.check:
+        fw = helper['download']()
+    if args.check:
+        print('已校验指定的本地输入。未下载固件，未访问 EEPROM。')
+        return
+    if args.board is None:
+        local = helper['capture'](tree, K)
+    return dict(fw, **local)
+
 def install(args):
     model()
-    check_kernel(K)
+    tree=check_kernel(K)
     for tool in ('make','gcc','dkms','modinfo','modprobe','iw','ip','nmcli','bluetoothctl'):
         need(shutil.which(tool),'缺少命令 '+tool)
-    data=payload(args.firmware,args.board)
     m=backend() if args.mode=='auto' else args.mode
-    print('机型、内核头文件、固件及本机校准数据通过。后端',m,flush=True)
-    if args.check: return
+    print('机型和内核开发包通过。后端',m,flush=True)
+    if args.check:
+        inputs(args, tree)
+        return
     need(os.geteuid()==0,'安装需要本机管理员权限')
     need(not os.path.lexists(DEST) and not os.path.lexists(CMD),'已有安装，未覆盖')
     if m=='system':
         need(backend()=='system','系统目录只读，请使用 private')
         need(not os.path.lexists(SYS_SRC) and not (Path('/var/lib/dkms')/NAME).exists()
              and not module_path(K,m,DEST),'系统已有同名源码或模块')
+    data=inputs(args,tree)
+    print('固件、射频校准和地址格式校验通过。',flush=True)
     DEST.parent.mkdir(exist_ok=True,parents=True)
     CMD.parent.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(dir=DEST.parent) as tmp:
@@ -298,14 +318,18 @@ def main():
     commands=cli.add_subparsers(dest='action',required=True)
     i=commands.add_parser('install',allow_abbrev=False)
     i.add_argument('--mode',choices=('auto','private','system'),default='auto')
-    i.add_argument('--firmware',type=Path,required=True)
-    i.add_argument('--board',type=Path,required=True)
+    i.add_argument('--firmware',type=Path,help='本地固件目录，默认从 GitHub 下载并校验')
+    i.add_argument('--board',type=Path,help='本机备份目录，默认只读提取 EEPROM')
     i.add_argument('--check',action='store_true')
     commands.add_parser('build').add_argument('kernel',nargs='?',default=K)
     for name in ('start','wifi','status','uninstall','logs'): commands.add_parser(name)
     a=cli.parse_args()
     if a.action=='status':return status()
-    if a.action=='install':return install(a)
+    if a.action=='install':
+        if a.check or os.geteuid()!=0: return install(a)
+        with open('/run/w510-combo-install.lock','a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return install(a)
     need(BASE==DEST and os.geteuid()==0,'请使用已安装的管理命令和 sudo')
     if a.action=='build':build(a.kernel,mode(),DEST)
     elif a.action=='uninstall':uninstall()
