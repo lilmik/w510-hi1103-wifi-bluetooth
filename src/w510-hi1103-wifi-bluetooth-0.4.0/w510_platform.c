@@ -12,7 +12,11 @@
 #include <linux/etherdevice.h>
 #include <linux/delay.h>
 #include <linux/fs.h>
+#include <linux/i2c.h>
 #include "w510_core.h"
+#include "w510_phy.h"
+#include "w510_ring.h"
+#include "w510_buart.h"
 
 static DEFINE_MUTEX(port_lock);
 static struct pci_dev *endpoint;
@@ -52,7 +56,7 @@ static int load_local_snapshot(void)
     ssize_t n;
     int ret = -EPERM;
 
-    file = filp_open("/run/w510-combo/calibration.bin",
+    file = filp_open("/run/hi1103-wifi-bt/calibration.bin",
                      O_RDONLY | O_NOFOLLOW | O_NONBLOCK, 0);
     if (IS_ERR(file))
         return PTR_ERR(file);
@@ -73,6 +77,86 @@ out:
     return ret;
 }
 
+static unsigned char radio_bt[12];
+static bool from_eeprom;
+
+int w510_cached_pair(unsigned char *pair)
+{
+    if (!from_eeprom)
+        return -ENODATA;
+    if (!cal.valid)
+        return -EBADMSG;
+    memcpy(pair, cal.mac, 12);
+    memcpy(pair + 12, radio_bt, 12);
+    return 0;
+}
+
+static int read_live_board(void)
+{
+    struct acpi_device *adev;
+    struct i2c_adapter *adap;
+    struct i2c_client *client;
+    struct device *parent;
+    acpi_handle handle;
+    u8 *ring, *block;
+    unsigned int off, pos = 0;
+    int ret;
+
+    if (ACPI_FAILURE(acpi_get_handle(NULL, "\\_SB_.I2C1", &handle)))
+        return -ENODEV;
+    adev = acpi_fetch_acpi_dev(handle);
+    if (!adev || strcmp(acpi_device_hid(adev), "HISI02A2"))
+        return -ENODEV;
+    adap = i2c_get_adapter_by_fwnode(acpi_fwnode_handle(adev));
+    if (!adap)
+        return -ENODEV;
+    parent = adap->dev.parent;
+    ret = -ENODEV;
+    if (!parent || strcmp(dev_name(parent), "HISI02A2:01") ||
+        ACPI_HANDLE(parent) != handle ||
+        !i2c_check_functionality(adap, I2C_FUNC_I2C))
+        goto put;
+    client = i2c_new_dummy_device(adap, 0x54);
+    if (IS_ERR(client)) {
+        ret = PTR_ERR(client);
+        goto put;
+    }
+    /* A kmalloc buffer is suitable even for adapters using DMA. */
+    ret = -ENOMEM;
+    ring = kvzalloc(W510_SPACE, GFP_KERNEL);
+    block = kmalloc(W510_CHUNK, GFP_KERNEL);
+    if (!ring || !block)
+        goto done;
+    for (off = 0; off <= W510_RING; off += W510_CHUNK) {
+        ret = i2c_master_recv(client, (char *)block, W510_CHUNK);
+        if (ret != W510_CHUNK) {
+            if (ret >= 0)
+                ret = -EIO;
+            goto done;
+        }
+        memcpy(ring + off, block, W510_CHUNK);
+    }
+    ret = w510_find_record(ring, &pos);
+    if (ret)
+        goto done;
+    memcpy(cal.wlan, ring + pos, sizeof(cal.wlan));
+    memcpy(cal.mac, ring + pos + W510_WLAN_OFF, sizeof(cal.mac));
+    memcpy(radio_bt, ring + pos + W510_BT_OFF, sizeof(radio_bt));
+    cal.valid = true;
+    from_eeprom = true;
+    pr_info("W510 EEPROM I2C1: validated WLAN, MACWLAN and MACBT in memory\n");
+done:
+    kfree_sensitive(block);
+    if (ring) {
+        memzero_explicit(ring, W510_SPACE);
+        kvfree(ring);
+    }
+    i2c_unregister_device(client);
+put:
+    i2c_put_adapter(adap);
+    return ret;
+}
+
 static int load_calibration(void)
 {
     struct nvmem_device *nv;
@@ -83,6 +167,8 @@ static int load_calibration(void)
             return -EINVAL;
         return load_local_snapshot();
     }
+    if (!store && wlan_base == UINT_MAX && mac_base == UINT_MAX)
+        return read_live_board();
     if (!store || !*store || wlan_base == UINT_MAX || mac_base == UINT_MAX)
         return -ENODATA;
     nv = nvmem_device_find(store, match_store);
@@ -91,6 +177,18 @@ static int load_calibration(void)
     ret = w510_read_cal(&cal, read_store, nv, wlan_base, mac_base);
     nvmem_device_put(nv);
     return ret;
+}
+
+/* Use the validated board identity, never a randomized interface address. */
+int w510_phy_address(unsigned char *out)
+{
+    u8 mac[ETH_ALEN];
+
+    if (!cal.valid || hex2bin(mac, (const char *)cal.mac, ETH_ALEN) ||
+        !is_valid_ether_addr(mac))
+        return -ENODATA;
+    memcpy(out, mac, ETH_ALEN);
+    return 0;
 }
 
 int w510_eeprom(u8 *part, u32 off, char *buf, u32 len)
@@ -179,6 +277,8 @@ void w510_release(void)
 {
     pci_dev_put(endpoint);
     endpoint = NULL;
+    from_eeprom = false;
+    memzero_explicit(radio_bt, sizeof(radio_bt));
     memzero_explicit(&cal, sizeof(cal));
 }
 
@@ -195,7 +295,7 @@ static int check_files(void)
         struct file *file;
         struct inode *inode;
         bool ok;
-        snprintf(path, sizeof(path), "/run/w510-combo/%s", names[i]);
+        snprintf(path, sizeof(path), "/run/hi1103-wifi-bt/%s", names[i]);
         file = filp_open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK, 0);
         if (IS_ERR(file))
             return PTR_ERR(file);

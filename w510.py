@@ -1,21 +1,22 @@
 #!/usr/bin/python3 -I
-"""W510 combo: explicit activation only. No live unload or power-cycle."""
+"""W510 Hi1103 Wi-Fi and Bluetooth: explicit activation only. No live unload or power-cycle."""
 import argparse, fcntl, runpy, hashlib, os, platform, re, shutil, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 
 os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin',LC_ALL='C')
 BASE=Path(__file__).resolve().parent
-DEST=Path('/usr/local/lib/w510-combo')
-CMD=Path('/usr/local/sbin/w510-combo')
-NAME='w510-combo'
-VERSION='0.3.0'
+DEST=Path('/usr/local/lib/w510-hi1103-wifi-bluetooth')
+CMD=Path('/usr/local/sbin/w510-hi1103-wifi-bluetooth')
+NAME='w510-hi1103-wifi-bluetooth'
+VERSION='0.4.0'
 SRC=NAME+'-'+VERSION
-MODULE='w510_hi110x'
+MODULE='hi1103_wifi_bt'
 K=platform.release()
-RUN=Path('/run/w510-combo')
+RUN=Path('/run/hi1103-wifi-bt')
 BOOT=Path('/sys/hisys/boot')
 MOD=Path('/sys/module')/MODULE
 OLD=Path('/sys/module/hi110x')
+LEGACY=Path('/sys/module/w510_hi110x')
 SPI=Path('/sys/bus/spi/devices/spi-SC16IS750:01')
 PCI=Path('/sys/bus/pci/devices/0000:04:00.0')
 BOARD=Path('/sys/bus/platform/devices/HISI1103:00')
@@ -37,19 +38,25 @@ def file(p,private=False):
     return p.read_bytes()
 def records(name):
     return [(key,Path(rel)) for key,rel in (x.split() for x in read(BASE/name).splitlines())]
+def prepared_file(name,data):
+    # v0.3.0 firmware archives embed the previous runtime path.
+    if name.endswith('_cfg'):
+        return data.replace(b'/run/w510-combo/', b'/run/hi1103-wifi-bt/')
+    return data
 def firmware(folder):
     prepared=(folder/'board.ini').is_file()
     out={}
     for digest,rel in records('prepared.sha256' if prepared else 'firmware.sha256'):
         name=rel.name
         data=file(folder/rel)
+        if prepared: data=prepared_file(name,data)
         need(hashof(data)==digest,'固件版本或校验不匹配 '+name)
         if not prepared:
             if name.endswith('.ini'):
                 name='board.ini'
                 data=data.replace(b'[HOST_PLAT]',b'[HOST_PLAT]\nwlan_wakeup_host_have_reverser=1')
             elif name.endswith('_cfg'):
-                data=data.replace(b'/vendor/firmware/hi1103/pilot/',b'/run/w510-combo/')
+                data=data.replace(b'/vendor/firmware/hi1103/pilot/',b'/run/hi1103-wifi-bt/')
         out[name]=data
     for digest,rel in records('prepared.sha256'):
         need(hashof(out[rel.name])==digest,'转换后固件校验失败 '+rel.name)
@@ -132,24 +139,19 @@ def build(k,m,root,register=False):
     if module_path(k,m,root) is None:
         dkms('build' if m=='private' else 'install',k,m,root)
     ko=verify_ko(module_path(k,m,root),k)
-    print('已核验',k,m,ko.name,flush=True)
+    print('已核验',k,m,ko.name,'srcversion',output('modinfo','-F','srcversion',ko),flush=True)
     return ko
-def inputs(args, tree):
-    helper = runpy.run_path(str(BASE / 'bootstrap.py'))
-    if args.board is not None:
-        local = check_board(file(args.board/'calibration.bin', True), file(args.board/'bt.pair', True))
+def inputs(args,tree):
+    data={}
+    if args.board:
+        data=check_board(file(args.board/'calibration.bin',True),file(args.board/'bt.pair',True))
+    else:
+        print('运行时由内核直接读取 I2C1 EEPROM，安装不采集主板数据。')
+    if args.firmware:
+        data.update(firmware(args.firmware))
     elif not args.check:
-        helper['guard']()
-    if args.firmware is not None:
-        fw = firmware(args.firmware)
-    elif not args.check:
-        fw = helper['download']()
-    if args.check:
-        print('已校验指定的本地输入。未下载固件，未访问 EEPROM。')
-        return
-    if args.board is None:
-        local = helper['capture'](tree, K)
-    return dict(fw, **local)
+        data.update(runpy.run_path(str(BASE/'bootstrap.py'))['download']())
+    return data
 
 def install(args):
     model()
@@ -162,13 +164,14 @@ def install(args):
         inputs(args, tree)
         return
     need(os.geteuid()==0,'安装需要本机管理员权限')
+    need(not LEGACY.exists() and not any(os.path.lexists(p) for p in ('/usr/local/lib/w510-combo','/usr/local/sbin/w510-combo','/etc/systemd/system/w510-combo.service')), '请先卸载旧版 w510-combo')
     need(not os.path.lexists(DEST) and not os.path.lexists(CMD),'已有安装，未覆盖')
     if m=='system':
         need(backend()=='system','系统目录只读，请使用 private')
         need(not os.path.lexists(SYS_SRC) and not (Path('/var/lib/dkms')/NAME).exists()
              and not module_path(K,m,DEST),'系统已有同名源码或模块')
     data=inputs(args,tree)
-    print('固件、射频校准和地址格式校验通过。',flush=True)
+    print('安装输入已校验。',flush=True)
     DEST.parent.mkdir(exist_ok=True,parents=True)
     CMD.parent.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(dir=DEST.parent) as tmp:
@@ -181,7 +184,8 @@ def install(args):
         (target/'private').mkdir(mode=0o700)
         put(target/'private',data)
         (target/'mode').write_text(m)
-        (target/'digest').write_text(hashof(data['calibration.bin']+data['bt.pair']))
+        if args.board:
+            (target/'digest').write_text(hashof(data['calibration.bin']+data['bt.pair']))
         target.rename(DEST)
         try:
             if m=='system': SYS_SRC.symlink_to(DEST/'src'/SRC)
@@ -197,7 +201,7 @@ def install(args):
 def uninstall():
     need(not MOD.exists(),'联合模块仍加载，停止。请在未加载的启动中卸载')
     need(CMD.is_symlink() and CMD.resolve()==DEST/'w510.py','管理入口不匹配')
-    if os.path.lexists('/etc/systemd/system/w510-combo.service'):
+    if os.path.lexists('/etc/systemd/system/w510-hi1103-wifi-bluetooth.service'):
         invoke('bash',DEST/'autostart.sh','disable')
     if mode()=='system':
         need(SYS_SRC.is_symlink() and SYS_SRC.resolve()==DEST/'src'/SRC,'源码链接不匹配')
@@ -207,17 +211,35 @@ def uninstall():
     shutil.rmtree(DEST)
     print('已移除联合包及其私有副本，原始文件未改动。')
 
+def phy_status():
+    # Compare permanent identities only. NetworkManager may randomize the active MAC.
+    try:
+        dev=NET/station()
+        phy=dev/'phy80211'
+        addr=read(phy/'macaddress').lower()
+        valid=(re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}',addr)
+               and int(addr.replace(':',''),16) and not int(addr[:2],16)&1)
+        state='有效' if valid else '异常'
+        if valid and shutil.which('ethtool'):
+            result=subprocess.run(['ethtool','-P',dev.name],capture_output=True,text=True,timeout=3)
+            if result.returncode==0 and 'Permanent address:' in result.stdout:
+                state='与接口永久地址一致' if result.stdout.strip().lower().endswith(addr) else '与接口永久地址不同'
+        print(phy.resolve().name,dev.name,'PHY 地址',state)
+    except (ValueError,OSError,subprocess.SubprocessError):
+        print('无法核对 PHY 地址')
+
 def status():
     print('内核',K,'管理方式',mode() if BASE==DEST else '解包目录')
-    if OLD.exists(): print('检测到旧版或实验版 hi110x，保持原样')
+    if OLD.exists() or LEGACY.exists(): print('检测到旧版或实验版 hi110x，保持原样')
     print(MODULE,'已加载' if MOD.exists() else '未加载')
     if MOD.exists():
         for p in [MOD/'version',BOOT/'plat',BOOT/'wifi',MOD/'parameters/w510_bfg_wakes',MOD/'parameters/w510_buart_stats']:
             if p.exists():print(p.name,read(p))
+        phy_status()
     print('HCI',[x.name for x in Path('/sys/class/bluetooth').glob('hci[0-9]*')])
 
 def free_board():
-    need(not OLD.exists() and not MOD.exists() and not BOOT.exists() and not RUN.exists(),
+    need(not OLD.exists() and not LEGACY.exists() and not Path('/run/w510-combo').exists() and not MOD.exists() and not BOOT.exists() and not RUN.exists(),
          '已有驱动或本次启动已有操作记录，保持当前系统不变。不支持热切换')
     need(not any((p/'driver').exists() for p in (PCI,BOARD,SPI)) and read(PCI/'power_state')=='D0','PCI、ACPI 或 SPI 已占用或电源状态不符')
     need(not any(Path('/sys/class/ieee80211').glob('phy*')) and
@@ -274,23 +296,54 @@ def enable_bt(iface,pair):
             result=subprocess.run(['bluetoothctl','list'],capture_output=True,text=True,timeout=6)
             addresses=re.findall(r'(?im)^Controller\s+([0-9a-f:]{17})\s',result.stdout)
             stats=dict(s.split('=') for s in read(MOD/'parameters/w510_buart_stats').split())
-            if (any(a.replace(':','').lower()==pair[12:].decode().lower() for a in addresses)
+            if (len(addresses)==1 and addresses[0] not in ('00:00:00:00:00:00','FF:FF:FF:FF:FF:FF')
+                    and (pair is None or addresses[0].replace(':','').lower()==pair[12:].decode().lower())
                     and all(int(stats[x])>0 for x in ('opens','tx_queued','rx_seen'))):
                 print('BlueZ 已识别本机控制器，串口有收发')
                 return
         raise ValueError('未确认 BlueZ 初始化完成，请查看日志。不要强制卸载')
     finally:
         if restore:invoke('nmcli','device','set',iface,'autoconnect','yes')
+def controller(ko):
+    ctl=Path('/sys/devices/platform/HISI02A2:01')
+    need(read(ctl/'firmware_node/path')==r'\_SB_.I2C1' and
+         read(ctl/'firmware_node/hid')=='HISI02A2','控制器 ACPI 身份异常')
+    if not (ctl/'driver').exists():
+        plat=ko.parent/'w510_dw_platform.ko'
+        core=ko.parent/'w510_dw_core.ko'
+        if plat.is_file():
+            for driver in ([core,plat] if core.exists() else [plat]):
+                need(output('modinfo','-F','name',driver)==driver.stem and
+                     output('modinfo','-F','vermagic',driver).split()[0]==K and
+                     not output('modinfo','-F','alias',driver),'I²C 模块与目标不符')
+                need(not (Path('/sys/module')/driver.stem).exists(),'已有同名辅助模块')
+                if K.startswith('6.6.'):
+                    invoke('modprobe','i2c_designware_core')
+                invoke('insmod',driver)
+        else:
+            invoke('modprobe','i2c_designware_platform')
+    need((ctl/'driver').resolve(strict=True).name=='i2c_designware','I2C1 驱动不匹配')
+    devs=[d for d in ctl.glob('i2c-*') if re.fullmatch('i2c-[0-9]+',d.name)]
+    need(len(devs)==1,'I2C1 适配器不唯一')
+    dev=devs[0]
+    bus=Path('/sys/bus/i2c/devices')
+    need((bus/dev.name).resolve(strict=True)==dev and
+         not os.path.lexists(bus/(dev.name[4:]+'-0054')),'I2C1 映射改变或 0x54 已被占用')
+    print('I2C1 就绪',dev.name,flush=True)
+
 def start(wifi_only=False):
     model()
     free_board()
     m=mode()
-    data=payload(DEST/'private',DEST/'private')
-    need(hashof(data['calibration.bin']+data['bt.pair'])==read(DEST/'digest'),'校准副本已变化')
-    if not wifi_only:
-        need(output('nmcli','-t','-f','RUNNING','general')=='running','需要 NetworkManager')
+    data=firmware(DEST/'private')
+    if (DEST/'digest').exists():
+        data=payload(DEST/'private',DEST/'private')
+        need(hashof(data['calibration.bin']+data['bt.pair'])==read(DEST/'digest'),'校准副本已变化')
     ko=module_path(K,m,DEST)
     if ko is None:ko=build(K,m,DEST)
+    snapshot='bt.pair' in data
+    if not wifi_only:
+        need(output('nmcli','-t','-f','RUNNING','general')=='running','需要 NetworkManager')
     verify_ko(ko,K)
     for check,ok in [('/sys/kernel/security/lockdown','[none]'),('/sys/module/module/parameters/sig_enforce','N')]:
         if Path(check).exists() and ok not in read(Path(check)):
@@ -300,7 +353,8 @@ def start(wifi_only=False):
     put(RUN,data)
     for dep in output('modinfo','-F','depends',ko).split(','):
         if dep:invoke('modprobe',dep)
-    invoke('insmod',ko,'w510_enable=1','w510_snapshot=1','autoboot=0','ssi_dump=0')
+    if not snapshot:controller(ko)
+    invoke('insmod',ko,'w510_enable=1','w510_snapshot='+str(int(snapshot)),'autoboot=0','ssi_dump=0')
     need(read(MOD/'version')==VERSION and read(MOD/'parameters/autoboot')=='N','加载模块不匹配')
     for name in ('plat','wifi'):
         p=BOOT/name
@@ -309,7 +363,7 @@ def start(wifi_only=False):
         need(read(p)=='running',name+' 未就绪')
     iface=station()
     print('Wi-Fi 客户端',iface)
-    if not wifi_only:enable_bt(iface,data['bt.pair'])
+    if not wifi_only:enable_bt(iface,data.get('bt.pair'))
     status()
 
 def main():
@@ -317,9 +371,9 @@ def main():
     cli=argparse.ArgumentParser()
     commands=cli.add_subparsers(dest='action',required=True)
     i=commands.add_parser('install',allow_abbrev=False)
-    i.add_argument('--mode',choices=('auto','private','system'),default='auto')
+    i.add_argument('--mode',choices=('private',),default='private')
     i.add_argument('--firmware',type=Path,help='本地固件目录，默认从 GitHub 下载并校验')
-    i.add_argument('--board',type=Path,help='本机备份目录，默认只读提取 EEPROM')
+    i.add_argument('--board',type=Path,help='本机备份目录，默认在模块加载时由内核读取 EEPROM')
     i.add_argument('--check',action='store_true')
     commands.add_parser('build').add_argument('kernel',nargs='?',default=K)
     for name in ('start','wifi','status','uninstall','logs'): commands.add_parser(name)
@@ -327,7 +381,7 @@ def main():
     if a.action=='status':return status()
     if a.action=='install':
         if a.check or os.geteuid()!=0: return install(a)
-        with open('/run/w510-combo-install.lock','a') as lock:
+        with open('/run/w510-hi1103-wifi-bluetooth-install.lock','a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             return install(a)
     need(BASE==DEST and os.geteuid()==0,'请使用已安装的管理命令和 sudo')

@@ -1,10 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-name=w510-combo.service
+name=w510-hi1103-wifi-bluetooth.service
 unit=/etc/systemd/system/$name
-root=/usr/local/lib/w510-combo
-ctl=/usr/local/sbin/w510-combo
+root=/usr/local/lib/w510-hi1103-wifi-bluetooth
+ctl=/usr/local/sbin/w510-hi1103-wifi-bluetooth
 pending=$root/.autostart-pending
 render() {
 cat <<'UNIT'
@@ -13,12 +13,13 @@ Description=Huawei W510 Hi1103 Wi-Fi and Bluetooth
 Wants=NetworkManager.service bluetooth.service
 After=local-fs.target NetworkManager.service bluetooth.service
 RequiresMountsFor=/usr/local
-ConditionKernelCommandLine=!w510_combo.disable=1
-ConditionPathExists=/usr/local/sbin/w510-combo
-ConditionPathExists=!/usr/local/lib/w510-combo/.autostart-pending
+ConditionKernelCommandLine=!hi1103_wifi_bt.disable=1
+ConditionPathExists=/usr/local/sbin/w510-hi1103-wifi-bluetooth
+ConditionPathExists=!/usr/local/lib/w510-hi1103-wifi-bluetooth/.autostart-pending
 ConditionPathExists=!/sys/module/hi110x
 ConditionPathExists=!/sys/module/w510_hi110x
-ConditionPathExists=!/run/w510-combo
+ConditionPathExists=!/sys/module/hi1103_wifi_bt
+ConditionPathExists=!/run/hi1103-wifi-bt
 
 [Service]
 Type=oneshot
@@ -26,10 +27,10 @@ RemainAfterExit=yes
 UMask=0077
 TimeoutStartSec=20min
 ExecStartPre=/bin/sh -ec 'modprobe bluetooth && systemctl start bluetooth.service'
-ExecStartPre=/usr/bin/touch /usr/local/lib/w510-combo/.autostart-pending
-ExecStartPre=/usr/bin/sync -f /usr/local/lib/w510-combo/.autostart-pending
-ExecStart=/usr/local/sbin/w510-combo start
-ExecStartPost=/usr/bin/unlink /usr/local/lib/w510-combo/.autostart-pending
+ExecStartPre=/usr/bin/touch /usr/local/lib/w510-hi1103-wifi-bluetooth/.autostart-pending
+ExecStartPre=/usr/bin/sync -f /usr/local/lib/w510-hi1103-wifi-bluetooth/.autostart-pending
+ExecStart=/usr/local/sbin/w510-hi1103-wifi-bluetooth start
+ExecStartPost=/usr/bin/unlink /usr/local/lib/w510-hi1103-wifi-bluetooth/.autostart-pending
 Restart=no
 
 [Install]
@@ -71,7 +72,7 @@ systemctl daemon-reload
 systemctl enable "$name"
 systemctl is-enabled "$name"
 if [[ -f $pending ]]; then
-    [[ ! -e /run/w510-combo && ! -e /sys/module/w510_hi110x ]] || { echo '尚有启动记录，请重启后再解除保护'; exit 1; }
+    [[ ! -e /run/hi1103-wifi-bt && ! -e /sys/module/hi1103_wifi_bt ]] || { echo '尚有启动记录，请重启后再解除保护'; exit 1; }
     unlink "$pending"
 fi
 echo '已启用下次开机自动启动，未触碰当前驱动'

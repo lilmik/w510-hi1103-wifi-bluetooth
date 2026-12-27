@@ -28,6 +28,7 @@
 #include "hmac_roam_main.h"
 
 #include "wal_linux_cfg80211.h"
+#include "../../w510_phy.h"
 #include "wal_linux_event.h"
 #include "wal_ext_if.h"
 #include "wal_regdb.h"
@@ -5460,6 +5461,13 @@ uint32_t wal_cfg80211_init(void)
 
             /* 初始化wiphy 结构体内容 */
             pst_wiphy = pst_device->pst_wiphy;
+            /* cfg80211 publishes perm_addr at wiphy registration, before wlan0 exists. */
+            if (w510_phy_address(pst_wiphy->perm_addr)) {
+                oal_wiphy_free(pst_wiphy);
+                pst_device->pst_wiphy = NULL;
+                oam_error_log0(0, OAM_SF_ANY, "W510: no valid permanent WLAN address");
+                return OAL_FAIL;
+            }
 
             pst_wiphy->interface_modes = BIT(NL80211_IFTYPE_STATION) | BIT(NL80211_IFTYPE_AP)
                                          | BIT(NL80211_IFTYPE_P2P_CLIENT) | BIT(NL80211_IFTYPE_P2P_GO);

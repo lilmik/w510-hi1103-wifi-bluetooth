@@ -100,11 +100,11 @@
 #define RAM_CHECK_CFG_HI1103_PILOT_PATH           "ram_reg_test_cfg"
 #define RAM_BCPU_CHECK_CFG_HI1103_PILOT_PATH      "reg_bcpu_mem_test_cfg"
 #else
-#define BFGX_AND_WIFI_CFG_HI1103_PILOT_PATH  "/run/w510-combo/bfgx_and_wifi_cfg"
-#define WIFI_CFG_HI1103_PILOT_PATH           "/run/w510-combo/wifi_cfg"
-#define BFGX_CFG_HI1103_PILOT_PATH           "/run/w510-combo/bfgx_cfg"
-#define RAM_CHECK_CFG_HI1103_PILOT_PATH      "/run/w510-combo/ram_reg_test_cfg"
-#define RAM_BCPU_CHECK_CFG_HI1103_PILOT_PATH "/run/w510-combo/reg_bcpu_mem_test_cfg"
+#define BFGX_AND_WIFI_CFG_HI1103_PILOT_PATH  "/run/hi1103-wifi-bt/bfgx_and_wifi_cfg"
+#define WIFI_CFG_HI1103_PILOT_PATH           "/run/hi1103-wifi-bt/wifi_cfg"
+#define BFGX_CFG_HI1103_PILOT_PATH           "/run/hi1103-wifi-bt/bfgx_cfg"
+#define RAM_CHECK_CFG_HI1103_PILOT_PATH      "/run/hi1103-wifi-bt/ram_reg_test_cfg"
+#define RAM_BCPU_CHECK_CFG_HI1103_PILOT_PATH "/run/hi1103-wifi-bt/reg_bcpu_mem_test_cfg"
 #endif
 #define HI1103_PILOT_BOOTLOADER_VERSION "Hi1103V100R001C01B083 Dec 16 2017"
 

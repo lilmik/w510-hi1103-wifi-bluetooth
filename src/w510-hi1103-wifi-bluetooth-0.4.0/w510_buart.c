@@ -35,7 +35,16 @@ int w510_bt_addr_load(void)
     int ret = -EPERM;
     ssize_t n;
 
-    f = filp_open("/run/w510-combo/bt.pair", O_RDONLY | O_NOFOLLOW | O_NONBLOCK, 0);
+    ret = w510_cached_pair(pair);
+    if (!ret) {
+        f = NULL;
+        n = sizeof(pair);
+        goto validate;
+    }
+    if (ret != -ENODATA)
+        return ret;
+    ret = -EPERM;
+    f = filp_open("/run/hi1103-wifi-bt/bt.pair", O_RDONLY | O_NOFOLLOW | O_NONBLOCK, 0);
     if (IS_ERR(f))
         return PTR_ERR(f);
     inode = file_inode(f);
@@ -43,6 +52,7 @@ int w510_bt_addr_load(void)
         (inode->i_mode & 0077) || i_size_read(inode) != sizeof(pair))
         goto done;
     n = kernel_read(f, pair, sizeof(pair), &pos);
+validate:
     ret = -EBADMSG;
     if (n != sizeof(pair) || w510_eeprom((u8 *)"MACWLAN", 0, wlan, sizeof(wlan)) ||
         memcmp(pair, wlan, 12) || hex2bin(wifi, wlan, 6) ||
@@ -54,7 +64,8 @@ int w510_bt_addr_load(void)
     smp_store_release(&addr_ok, true);
     ret = 0;
 done:
-    filp_close(f, NULL);
+    if (f)
+        filp_close(f, NULL);
     memzero_explicit(pair, sizeof(pair));
     return ret;
 }

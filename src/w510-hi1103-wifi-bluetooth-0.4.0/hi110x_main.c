@@ -120,7 +120,7 @@ static unsigned int fw_wait = 120;
 module_param(fw_wait, uint, 0444);
 MODULE_PARM_DESC(fw_wait, "Seconds to wait for the firmware directory (autoboot)");
 
-#define HI110X_FW_PROBE_PATH "/run/w510-combo/wifi_cfg"
+#define HI110X_FW_PROBE_PATH "/run/hi1103-wifi-bt/wifi_cfg"
 
 static struct delayed_work hi110x_boot_work;
 static unsigned long hi110x_boot_deadline;
@@ -195,6 +195,6 @@ module_init(hi110x_module_init);
  * module cannot be unloaded.
  */
 
-MODULE_DESCRIPTION("HiSilicon Hi110x WiFi/Bluetooth (vendor driver port)");
+MODULE_DESCRIPTION("Huawei W510 HiSilicon Hi1103 Wi-Fi and Bluetooth");
 MODULE_LICENSE("GPL");
-MODULE_VERSION("0.3.0");
+MODULE_VERSION("0.4.0");

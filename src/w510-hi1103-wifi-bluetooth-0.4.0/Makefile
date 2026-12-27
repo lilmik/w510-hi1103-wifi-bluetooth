@@ -13,14 +13,14 @@ include $(src)/hi110x-features.mk
 hi110x-host-only-off := -D_PRE_FEATURE_PLAT_LOCK_CPUFREQ -D_PRE_CONFIG_S3_HCI_DEV_OPT
 HI110X_COMM_FLAGS := $(filter-out $(hi110x-host-only-off),$(HI110X_COMM_FLAGS))
 
-obj-m += w510_hi110x.o
+obj-m += hi1103_wifi_bt.o
 w510-flags := $(shell python3 -I $(src)/detect.py $(srctree) $(objtree))
 ifeq ($(w510-flags),)
 $(error W510: cannot inspect target kernel headers and Module.symvers)
 endif
 ccflags-y += $(w510-flags)
 ifneq ($(findstring -DW510_LOCAL_SC,$(w510-flags)),)
-w510_hi110x-y += w510_sc.o
+hi1103_wifi_bt-y += w510_sc.o
 endif
 
 # ---------------------------------------------------------------- platform image
@@ -133,7 +133,7 @@ wifi-cflags := $(addprefix -I$(src)/,$(wifi-inc)) \
 
 # ---------------------------------------------------------------- module
 hi110x-glue := w510_tty.o w510_buart.o w510_platform.o hi110x_main.o hi110x_compat.o hi110x_log.o hi110x_stubs.o
-w510_hi110x-y += $(hi110x-glue) $(plat-objs) $(wifi-objs)
+hi1103_wifi_bt-y += $(hi110x-glue) $(plat-objs) $(wifi-objs)
 
 # CONFIG_ARCH_KIRIN_PCIE was a vendor Kconfig symbol (=y) tested by the C code: the
 # chip is attached to the Kirin kport PCIe RC (see hi110x_kport.h).
@@ -151,3 +151,15 @@ hi110x-common-cflags := -D_PRE_WLAN_AIO -DCONFIG_ARCH_HI1103_SDIO_DEBUG \
 $(foreach o,$(plat-objs),$(eval CFLAGS_$(o) := $$(hi110x-common-cflags) $$(plat-cflags)))
 $(foreach o,$(wifi-objs),$(eval CFLAGS_$(o) := $$(hi110x-common-cflags) $$(wifi-cflags)))
 $(foreach o,$(hi110x-glue),$(eval CFLAGS_$(o) := $$(hi110x-common-cflags) $$(plat-cflags)))
+
+# Private helpers, loaded explicitly only if the target lacks the platform driver.
+ifeq ($(CONFIG_I2C_DESIGNWARE_PLATFORM),)
+ifneq ($(filter 6.6.%,$(KERNELRELEASE)),)
+obj-m += w510_dw_platform.o
+w510_dw_platform-y := dw66/i2c-designware-platdrv.o
+else ifeq ($(CONFIG_I2C_DESIGNWARE_CORE),)
+obj-m += w510_dw_core.o w510_dw_platform.o
+w510_dw_core-y := dw/i2c-designware-common.o dw/i2c-designware-master.o
+w510_dw_platform-y := dw/i2c-designware-platdrv.o
+endif
+endif

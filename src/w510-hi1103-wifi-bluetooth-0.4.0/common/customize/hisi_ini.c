@@ -32,7 +32,7 @@ STATIC char g_ini_conn_file_name[INI_FILE_PATH_LEN] = {0};
 #ifdef _PRE_WINDOWS_SUPPORT
 #define INI_PATH_INI_CONN "cfg_udp_1103_mpw2.ini"
 #else
-#define INI_PATH_INI_CONN "/run/w510-combo/board.ini"
+#define INI_PATH_INI_CONN "/run/hi1103-wifi-bt/board.ini"
 #endif
 #endif
 

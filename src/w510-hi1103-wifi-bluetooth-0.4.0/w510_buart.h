@@ -19,6 +19,7 @@ int w510_uart_attach(struct serdev_device *);
 void w510_uart_detach(struct serdev_device *);
 int w510_spi_start(void);
 bool w510_spi_ready(void);
+int w510_cached_pair(unsigned char *pair);
 int w510_bt_addr_load(void);
 int w510_bt_addr_copy(unsigned char *out);
 void w510_bt_abort(void);
