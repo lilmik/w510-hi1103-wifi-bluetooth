@@ -154,7 +154,7 @@ def install(args):
     with tempfile.TemporaryDirectory(dir=DEST.parent) as tmp:
         target=Path(tmp)/NAME
         target.mkdir(mode=0o700)
-        for f in ['w510.py','prepared.sha256','firmware.sha256','README.md','LICENSE']:
+        for f in ['w510.py','autostart.sh','prepared.sha256','firmware.sha256','README.md','LICENSE']:
             shutil.copyfile(BASE/f,target/f)
         (target/'w510.py').chmod(0o700)
         shutil.copytree(BASE/'src'/SRC,target/'src'/SRC)
@@ -173,10 +173,12 @@ def install(args):
                 SYS_SRC.unlink()
             DEST.rename(target)
             raise
-    print('安装完成。未加载、未设置开机启动。')
+    print('驱动已安装，未加载。')
 def uninstall():
     need(not MOD.exists(),'联合模块仍加载，停止。请在未加载的启动中卸载')
     need(CMD.is_symlink() and CMD.resolve()==DEST/'w510.py','管理入口不匹配')
+    if os.path.lexists('/etc/systemd/system/w510-combo.service'):
+        invoke('bash',DEST/'autostart.sh','disable')
     if mode()=='system':
         need(SYS_SRC.is_symlink() and SYS_SRC.resolve()==DEST/'src'/SRC,'源码链接不匹配')
         dkms('remove',K,'system',DEST)
@@ -294,7 +296,7 @@ def main():
     os.umask(0o077)
     cli=argparse.ArgumentParser()
     commands=cli.add_subparsers(dest='action',required=True)
-    i=commands.add_parser('install')
+    i=commands.add_parser('install',allow_abbrev=False)
     i.add_argument('--mode',choices=('auto','private','system'),default='auto')
     i.add_argument('--firmware',type=Path,required=True)
     i.add_argument('--board',type=Path,required=True)

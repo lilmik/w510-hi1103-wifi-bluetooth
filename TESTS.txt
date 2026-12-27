@@ -13,3 +13,6 @@ PASS simulated installation, collision and removal system
 PASS offline EEPROM layout, rotation, short and invalid input
 PASS simulated predictable interface name, baud guard and autoconnect restoration
 PASS final 7.4 changes also recompiled cfg80211 and ioctl objects on the other seven target kernels
+PASS Deepin 6.18.48 ARM64 reboot and manual start, wlan0 connected at 5785 MHz, BlueZ hci0 discovery and 4000000 baud
+PASS systemd unit verification, enabled link and installed unit comparison without restarting the live driver
+PENDING automatic initialization on the next boot
