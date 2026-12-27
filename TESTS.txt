@@ -9,4 +9,10 @@ PASS 6.18.48-arm64-desktop-rolling w510_dw_platform.ko 38
 PASS permanent address conversion, invalid input and registration order
 PASS all 32768 ring positions and rejection cases
 PASS pre-fix hardware test on Deepin ARM64 6.18.48: live EEPROM, Wi-Fi and BlueZ
-PENDING post-reboot PHY permanent address and systemd start on final build
+
+v0.4.0 final build on Huawei W510 HUAWEIPGU-WBY0, Deepin 25 ARM64, 6.18.48-arm64-desktop-rolling
+PASS private DKMS build and signing, systemd autostart after reboot, exit status 0 and matching module srcversion
+PASS runtime EEPROM initialization without calibration snapshots
+PASS 5 GHz Wi-Fi connected with an IP address and working network access
+PASS phy0 and wlan0 permanent addresses match factory WLAN address
+PASS BlueZ hci0 powered on, factory Bluetooth address matched and normal Bluetooth operation confirmed

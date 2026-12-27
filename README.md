@@ -2,6 +2,8 @@
 
 适用于 ARM64 HUAWEIPGU-WBY0、HISI1103、PCIe 19e5:1103 rev 02、SPI0.COM2 SC16IS750 和 ACPI I2C1。内核模块为 `hi1103_wifi_bt`，管理命令和 systemd 服务为 `w510-hi1103-wifi-bluetooth`。
 
+**v0.4.0 正式版已通过华为擎云 W510 实机验证。** 在 Deepin 25 ARM64（内核 `6.18.48-arm64-desktop-rolling`）上，重启后驱动自动加载，5 GHz Wi-Fi 联网和蓝牙使用正常。
+
 ## 安装
 
 请准备有线网络、Python 3.9+、Bash、DKMS、make、GCC、kmod、coreutils、util-linux、iproute2、iw、NetworkManager、BlueZ、CA 证书和当前内核开发包。系统应启用 ACPI、PCI、I²C、SPI、REGMAP_SPI、SERIAL_CORE、SERIAL_DEV_BUS、CFG80211、BT、NVMEM 和模块支持。安装器不会更改软件源或自行安装系统依赖。
@@ -34,6 +36,16 @@ sudo journalctl -b -u w510-hi1103-wifi-bluetooth.service
 
 ## 验证范围和来源
 
-Deepin 25 ARM64 6.18.48 上的 v0.4.0 测试版已验证运行时 EEPROM 读取、5 GHz 联网和蓝牙扫描。正式版增加注册前的 PHY 永久地址设置，已完成离线测试，尚待重启验证。不同板卡批次、配对、休眠和开机自动初始化仍需实测。详见 TESTS.txt。离线测试命令为 `python3 -I tests/check.py`。
+在上述 W510（HUAWEIPGU-WBY0）上完成了以下验证。
+
+| 项目 | 实测结果 |
+| --- | --- |
+| 安装与开机启动 | 私有 DKMS 构建及签名成功。重启后 systemd 自动启动服务，退出码为 0，加载的模块与正式版构建一致。 |
+| EEPROM | 驱动加载时直接读取本机射频校准数据和设备地址，无需预先保存快照。 |
+| Wi-Fi | `wlan0` 连接 5 GHz 网络并获得 IP 地址，联网正常。 |
+| PHY 地址 | `phy0` 不再显示全零，其地址与 `wlan0` 永久地址及主板出厂 Wi-Fi 地址一致。 |
+| 蓝牙 | BlueZ 识别并启用 `hci0`，蓝牙地址与主板出厂地址一致，实际使用正常。 |
+
+6.6.159 和 7.3.0 仅通过 ARM64 离线编译与符号版本校验。其他主板批次、休眠恢复和长期稳定性尚未系统验证。详见 [测试记录](TESTS.txt)。离线测试可运行 `python3 -I tests/check.py`。
 
 基于 misaka-imouto/linux-l410 605608dcd74e7322e6609b9cb3bfedc17cdf089b 的 drivers/staging/hi110x 和 W510 v0.3.1。串口与 I²C 辅助代码来自 Linux stable v6.18.48 和 v6.6.159。保留各文件的作者及许可声明，见 LICENSE。
