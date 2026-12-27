@@ -21,3 +21,7 @@ Module.symvers
 /vendor/
 /firmware/
 local-cal.sha256
+*.pair
+*.pem
+*.key
+/private/

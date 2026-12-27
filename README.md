@@ -1,70 +1,65 @@
-# 华为擎云 W510 · Hi1103 Wi-Fi
+# 华为擎云 W510 Hi1103 Wi-Fi 与蓝牙 DKMS 驱动 v0.3.0
 
-华为擎云 W510 板载 Hi1103 的 Linux Wi-Fi 驱动，使用 ACPI 和 PCIe。v0.2.3 是在 Deepin 25 上完成实际连接测试的基线。默认手动启动，未启用蓝牙。
+目标是 HUAWEIPGU-WBY0 ARM64、ACPI HISI1103、PCIe 19e5:1103 rev 02 和 SPI0.COM2 SC16IS750。只支持匹配的主板和拓扑。0.3.0 为候选版。旧实验版在 Deepin 25 上实测过 Wi-Fi 联网和蓝牙扫描。新版只做过离线构建和安装流程测试，尚未验证实机上电、配对、共存和休眠恢复。
 
-| 验证项目 | 实测环境与结果 |
+| 功能 | 实现与测试范围 |
 | --- | --- |
-| 主机 | HUAWEIPGU-WBY0，ARM64，ACPI HISI1103 |
-| PCIe | 19e5:1103 rev 02，0000:04:00.0，上游桥 0000:00:0c.0 |
-| 内核 | 6.18.48-arm64-desktop-rolling |
-| 网络 | NetworkManager 识别 wlan0，5 GHz、80 MHz 连接，绑定 wlan0 的 5 次公网 ping 全部成功 |
+| Wi-Fi | PCIe 和 cfg80211，使用 NetworkManager 管理。旧版已在 Deepin 6.18.48 上通过实际 5 GHz 联网测试。 |
+| 蓝牙 | 通过 SPI 上的 SC16IS750 接入 BUART，4 Mbaud 与硬件流控，注册 Linux HCI 供 BlueZ 使用。早期联合实验版已发现周边设备。 |
+| 内核升级 | 系统 DKMS 自动重编译或只读系统私有 DKMS 按需构建。两者都需要手动启动驱动。 |
 
-仅验证过上述硬件和内核。2.4 GHz、休眠恢复和其他内核尚未验证。首次安装程序检查机型和内核。模块未签名，要求签名的系统不能直接加载。
+仅需要旧 Wi-Fi 版时可下载 [v0.2.3](https://github.com/lilmik/w510-hi1103-wifi/releases/tag/v0.2.3)。两版不能在同一次开机中切换。旧版用户请先保留原始固件与本机数据。
 
-## 安装前准备
+## 快速安装
 
-在已验证的内核上安装 dkms、匹配的内核头文件、编译工具、Python 3、kmod、iw 和 util-linux。请先保存工作。驱动会操作 GPIO 和 PCIe 电源，测试可能导致系统无响应。
+需要 Python 3.9+、Bash、DKMS、make、GCC、kmod、coreutils、util-linux、iproute2、iw、NetworkManager、BlueZ，以及每个目标内核的开发包。Debian 系通常使用 linux-headers，Fedora 系通常使用 kernel-devel。内核必须启用 ARM64、ACPI、PCI、SPI、REGMAP_SPI、SERIAL_CORE、SERIAL_DEV_BUS、BT、CFG80211 和模块支持，并提供 Module.symvers。需要 systemd 之外的启动方式时，直接调用管理命令即可。
 
-还需要以下两项本地文件，仓库和 Release 均不包含它们。
+准备两份本机输入。压缩包不含固件、设备地址、校准或预编译模块。
 
-1. 有权使用的 UOS 1042 L410 PCIe 版 Hi1103 固件。准备一个包含 `vendor/` 的目录，保留 [firmware.sha256](firmware.sha256) 列出的相对路径。准备程序会核对版本，将三个配置文件中的固件路径改到 `/run/w510-hi1103/`，并在板级配置中设置唤醒反相参数。不要混用 SDIO 版配置。
-2. 本机的 `calibration.bin`，权限 0600。格式为 1536 字节 WLAN 原始记录，后接 12 字节无分隔符的 ASCII 十六进制 MACWLAN。实测板的 MACWLAN 位于 WLAN 起点加 0x1080，两个 160 MHz 记录区按原样保留。若已有本机且布局相同的 EEPROM 备份，可用下方工具离线提取。不要使用其他机器的校准文件，不要上传 EEPROM、MAC 或生成的 out 目录。
+1. 有权使用的 UOS 1042 L410 PCIe 固件根目录，下面应包含 firmware.sha256 中的 vendor 路径。也可以使用已验证联合实验包的 firmware 目录。程序核对八个文件及转换后摘要。
+2. 当前主板的 calibration.bin 和 bt.pair，均为权限 0600 的文件，放在同一个私有目录。已有本机原始 EEPROM 备份时，可用 `python3 -I board.py /path/to/eeprom.bin /path/to/new-private-dir` 离线提取。该工具仅支持已知布局，不能证明文件来自本机。不可复制其他机器的射频参数或地址。安装程序不会读取 I²C 总线。
 
-```bash
-python3 -I calibration.py /path/to/board-eeprom.bin /private/path/calibration.bin
-chmod 600 /private/path/calibration.bin
-```
-
-## 构建与安装
-
-在仓库根目录执行。将示例路径替换为自己的本地路径。先用普通用户构建并准备安装目录。
+解压后在包目录运行以下命令，按实际路径替换参数。
 
 ```bash
-bash build.sh
-python3 -I prepare.py /path/to/L410 /private/path/calibration.bin
+bash install.sh --check --firmware /path/to/L410 --board /path/to/private
+sudo bash install.sh --firmware /path/to/L410 --board /path/to/private
 ```
 
-使用 v0.2.3 Release 的预编译模块时，可以用下面一条命令代替上面两条。程序会校验模块 SHA-256 和内核版本。
+第一条只读。第二条会写入系统并编译，默认不加载，不断网，不启用服务，不自动重启。已有同名安装时拒绝覆盖。管理文件位于 /usr/local/lib/w510-combo，私有输入只由 root 读取。安装前请验证来源和压缩包摘要。
 
-```bash
-python3 -I prepare.py /path/to/L410 /private/path/calibration.bin --module /path/to/hi110x.ko
-```
+## 内核升级
 
-确认准备完成后安装，再手动启动。
+- 自动选择后端，或用 `--mode system` 与 `--mode private` 指定。均使用同一份源码与 dkms.conf。
+- 可写系统使用 /usr/src/w510-combo-0.3.0 和系统 DKMS，AUTOINSTALL=yes，由发行版 DKMS 钩子在安装新内核及头文件后重编译。执行 `dkms status` 查看结果。
+- Deepin 等只读系统使用 /usr/local/lib/w510-combo/cache 内的私有 DKMS 树。新内核首次手动启动时构建，未注册到全局 DKMS。也可以在重启前为已有头文件的新内核提前运行 `sudo /usr/local/sbin/w510-combo build 内核完整版本号`。签名使用本机 DKMS 配置。强制签名时还需要系统信任对应证书，不要关闭安全启动。
+- 当前支持候选分支为 6.6.x、6.18.x 和 7.0.x 至 7.4.x。构建依据目标头文件检测串口、平台回调、定时器、cfg80211 和 HCI 接口差异。缺少 sc16is7xx_probe 导出时使用本包独立的 ttyWSC0，避免覆盖系统 ttySC0。接口变化、新内核配置或其他补丁仍可能要求修改代码。保留可用旧内核，编译失败时先使用旧内核。
 
-```bash
-sudo /usr/bin/python3 -I out/install.py /private/path/calibration.bin
-sudo /usr/local/sbin/w510-wifi start
-iw dev
-nmcli device status
-```
+### ARM64 离线验证
 
-安装时不会重载已有模块。若已加载旧版，请正常重启后再启动。每次重启后只需手动执行 `sudo /usr/local/sbin/w510-wifi start`。成功应看到新的 managed 接口，只有 phy0 不代表接口注册成功。
+具体构建和符号版本核对结果见 [TESTS.txt](TESTS.txt)。以下内核均只做过离线测试，其他发行版的同版本内核可能使用不同的接口和配置。
 
-## 维护与恢复
-
-Deepin 25 的只读系统分区无需修改。程序和私有 DKMS 树位于 `/usr/local/lib/w510-hi1103`，运行时副本位于 `/run/w510-hi1103`。没有系统级 DKMS 注册或开机加载项。更新到其他 Deepin ARM64 desktop rolling 内核后，首次手动启动会尝试按当前头文件构建并缓存，内核接口变化可能需要额外移植。
-
-| 操作 | 命令 |
+| 头文件来源 | 测试版本 |
 | --- | --- |
-| 查看状态 | `sudo /usr/local/sbin/w510-wifi status` |
-| 校验安装 | `sudo /usr/local/sbin/w510-wifi verify` |
-| 构建或检查当前内核模块 | `sudo /usr/local/sbin/w510-wifi build` |
-| 查看过滤后的内核日志 | `sudo /usr/local/sbin/w510-wifi logs` |
-| 删除安装目录和管理命令 | `sudo /usr/local/sbin/w510-wifi uninstall` |
+| Deepin | 6.6.159 HWE、6.18.36、6.18.48、7.2.6、7.3.0 rolling |
+| [Ubuntu Mainline](https://kernel.ubuntu.com/mainline/) | 7.0.0、7.1.0、7.4.0 generic |
 
-**驱动没有完整的热卸载路径，禁止强制卸载。** 卸载后重启以清除已加载的模块。启动失败时保留日志，重启后不会自动重试。分享日志前请检查隐私信息。
+7.x 按目标头文件探测 cfg80211 的无线设备参数、管理帧和信道驻留请求的 cookie，以及 7.4 的 skb_unclone_full、密钥类型和旧 ioctl 回调是否可用。仅接受硬件支持的组密钥和成对密钥。尚未验证 P2P。Ubuntu Mainline 的测试在 ARM64 上重建了头文件包自带的构建工具，使用 Debian GCC 15 或 16 和配套 binutils。存在编译器构建版本、pahole 版本、部分函数栈帧及未使用参数警告。请使用与目标内核匹配的工具链。源码包不附带编译器、头文件或签名密钥。
 
-## 源码来源
+## 使用和恢复
 
-基于 [misaka-imouto/linux-l410 的 Hi110x 驱动](https://github.com/misaka-imouto/linux-l410/tree/605608dcd74e7322e6609b9cb3bfedc17cdf089b/drivers/staging/hi110x)。W510 适配包括昆鹏板级 GPIO、电源回调、PCIe 链路检查、本机校准副本以及 ACPI 环境下的网卡注册。保留单模块构建所需的共用平台代码。许可证见 [GPL-2.0](LICENSE)，各文件原有声明保留。
+驱动共享供电，不能安全卸载。请在工作已保存、可接受中断且有备用有线网络时测试。首次使用应在旧驱动未加载的启动中运行。不要同时启动旧版 w510-wifi、蓝牙实验包、其他无线适配器或 hciattach。
+
+```bash
+sudo /usr/local/sbin/w510-combo status
+sudo /usr/local/sbin/w510-combo start
+sudo /usr/local/sbin/w510-combo logs
+```
+
+start 会准备 /run/w510-combo、加载模块、启动平台和 Wi-Fi。在启用蓝牙前会暂时阻止新建的 Wi-Fi 接口自动关联，可能断开刚建立的连接，退出时恢复该接口原有的自动连接开关。最终检查 4 Mbaud、流控、蓝牙地址和收发。只需 Wi-Fi 时可用 wifi 代替 start。两种模式本次启动只能选择一种。管理工具不会自动扫描、配对或将日志上传。
+
+W510 上电前 GPOA19 高电平改为限频调试输出，唤醒边沿及极性未更改。status 显示 w510_bfg_wakes 中断累计值和串口计数。启动超时等错误继续保留。不要执行 rmmod -f。测试失败时查看 logs，正常重启后不会自动加载。可继续使用原有稳定版。卸载联合包前确保联合模块未加载，运行 `sudo /usr/local/sbin/w510-combo uninstall`。这会删除安装时复制的本机数据和联合包文件，保留包外的原始数据和旧版驱动。
+
+## 源码
+
+基于 misaka-imouto/linux-l410 605608dcd74e7322e6609b9cb3bfedc17cdf089b 的 drivers/staging/hi110x 与 W510 0.2.3。串口适配参考 Linux v6.18.48 drivers/tty/serdev/serdev-ttyport.c 和 drivers/tty/serial/sc16is7xx.h。独立串口核心改编自 Linux stable v6.6.159 drivers/tty/serial/sc16is7xx.c。保留各文件的许可证和作者声明，见 LICENSE。

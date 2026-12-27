@@ -1,0 +1,15 @@
+PASS firmware import paths and board validation
+PASS 6.18.36-arm64-desktop-rolling 384 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS 6.18.48-arm64-desktop-rolling 384 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS 6.6.159-arm64-desktop-hwe 418 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS 7.0.0-070000-generic 420 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS 7.1.0-070100-generic 420 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS 7.2.6-arm64-desktop-rolling 383 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS 7.3.0-arm64-desktop-rolling 383 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS 7.4.0-070400-generic 418 symbol CRCs, no autoload alias, no legacy high-level error, ACK timeout retained
+PASS live collision blocked before any command
+PASS simulated installation, collision and removal private
+PASS simulated installation, collision and removal system
+PASS offline EEPROM layout, rotation, short and invalid input
+PASS simulated predictable interface name, baud guard and autoconnect restoration
+PASS final 7.4 changes also recompiled cfg80211 and ioctl objects on the other seven target kernels
